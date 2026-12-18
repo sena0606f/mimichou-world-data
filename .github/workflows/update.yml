@@ -1,0 +1,29 @@
+name: update winners
+# 事前応募の当選者の一覧を、スプレッドシートから取ってきて winners.txt に書く（ワールドの到着ボードが読む）
+# 取ってくる先のURLは、公開しないように Settings > Secrets の WINNERS_URL に入れてある
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: fetch
+        env:
+          URL: ${{ secrets.WINNERS_URL }}
+        run: |
+          curl -sSL --max-time 90 "$URL" -o winners.new || exit 0
+          if [ ! -s winners.new ] || grep -q '"ok"' winners.new || grep -qi '<html' winners.new; then
+            echo "skip"; exit 0
+          fi
+          mv winners.new winners.txt
+          git config user.name "mimichou-bot"
+          git config user.email "mimichou-bot@users.noreply.github.com"
+          git add winners.txt
+          if git diff --cached --quiet; then echo "no change"; exit 0; fi
+          git commit -m "update winners"
+          git push
