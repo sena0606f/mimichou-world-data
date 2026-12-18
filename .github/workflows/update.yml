@@ -1,5 +1,7 @@
 name: update winners
-# 事前応募の当選者の一覧を、スプレッドシートから取ってきて winners.txt に書く（ワールドの到着ボードが読む）
+# スプレッドシートから取ってきて、ワールドが読むファイルを書く
+#   winners.txt    … 事前応募の当選者（到着ボード用）
+#   attendance.txt … 次の営業日に「でれます！」のキャスト（自動出勤用）
 # 取ってくる先のURLは、公開しないように Settings > Secrets の WINNERS_URL に入れてある
 on:
   schedule:
@@ -16,14 +18,18 @@ jobs:
         env:
           URL: ${{ secrets.WINNERS_URL }}
         run: |
-          curl -sSL --max-time 90 "$URL" -o winners.new || exit 0
-          if [ ! -s winners.new ] || grep -q '"ok"' winners.new || grep -qi '<html' winners.new; then
-            echo "skip"; exit 0
-          fi
-          mv winners.new winners.txt
+          fetch() {  # $1 = URL, $2 = 書くファイル
+            curl -sSL --max-time 90 "$1" -o "$2.new" || { rm -f "$2.new"; return 0; }
+            if [ ! -s "$2.new" ] || grep -q '"ok"' "$2.new" || grep -qi '<html' "$2.new"; then
+              echo "skip $2"; rm -f "$2.new"; return 0
+            fi
+            mv "$2.new" "$2"
+          }
+          fetch "$URL" winners.txt
+          fetch "$URL&f=attendance" attendance.txt
           git config user.name "mimichou-bot"
           git config user.email "mimichou-bot@users.noreply.github.com"
-          git add winners.txt
+          git add winners.txt attendance.txt 2>/dev/null || git add winners.txt
           if git diff --cached --quiet; then echo "no change"; exit 0; fi
-          git commit -m "update winners"
+          git commit -m "update winners / attendance"
           git push
